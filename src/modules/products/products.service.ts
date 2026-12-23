@@ -1,4 +1,5 @@
 import type { Filter, Sort } from "mongodb";
+import { ObjectId } from "mongodb";
 import { productCollectin, type IProduct } from "./products.model.ts";
 
 
@@ -25,6 +26,13 @@ const loadAllProducts = async (
   }
 }
 
+
+// single product by id
+const loadSingleProduct = async (id: string): Promise<IProduct | null> => {
+  const query = {_id: new ObjectId(id)}
+  const product = await productCollectin.findOne(query);
+  return product;
+};
 
 // featured products for home page
 const loadFeaturedProducts = async (): Promise<IProduct[]> => {
@@ -58,6 +66,7 @@ const loadDiscountedProducts = async (): Promise<IProduct[]> => {
 
 export default {
   loadAllProducts,
+  loadSingleProduct,
   loadFeaturedProducts,
   loadDiscountedProducts,
 };

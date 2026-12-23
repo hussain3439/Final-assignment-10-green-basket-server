@@ -1,3 +1,4 @@
+import type { ObjectId } from "mongodb";
 import { db } from "../../config/db.ts";
 
 export type ProductUnit =
@@ -10,7 +11,7 @@ export type ProductUnit =
   | "dozen";
 
 export interface IProduct {
-  _id?: string;
+    _id?: ObjectId
 
   storeManagerId: string;
   storeName: string;

@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { ObjectId } from "mongodb";
 import productsService from "./products.service.ts";
 import type { IProduct } from "./products.model.ts";
 import type { Filter, Sort } from "mongodb";
@@ -81,6 +82,27 @@ const getAllProducts = async (req: Request, res: Response) => {
   });
 };
 
+const getSingleProduct = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const productId = Array.isArray(id) ? id[0] : id;
+
+
+    const product = await productsService.loadSingleProduct(productId);
+
+    res.send({
+      success: true,
+      data: product,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Something went wrong";
+    res.status(500).send({
+      success: false,
+      message,
+    });
+  }
+};
+
 const getFeaturedProducts = async (req: Request, res: Response) => {
   const products = await productsService.loadFeaturedProducts();
 
@@ -95,6 +117,7 @@ const getDiscountedProducts = async (req: Request, res: Response) => {
 
 export default {
   getAllProducts,
+  getSingleProduct,
   getFeaturedProducts,
   getDiscountedProducts,
 };
