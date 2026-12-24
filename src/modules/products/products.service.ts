@@ -101,81 +101,30 @@ const getMyProducts = async (storeManagerId: string) => {
   return products;
 };
 
-// update an existing product (only if it belongs to the manager's store)
-const updateProduct = async (
-  productId: string,
-  storeManagerId: string,
-  updateData: {
-    storeName?: string;
-    productName?: string;
-    description?: string;
-    productImage?: string;
-    category?: string;
-    price?: number;
-    unit?: ProductUnit;
-    discountedPrice?: number | null;
-    stockQuantity?: number;
-  }
-) => {
-  // Validate product ID
-  if (!ObjectId.isValid(productId)) {
-    throw new Error("Invalid product ID");
+const updateProduct = async (productId: string, storeManagerId: string, updateData: object) => {
+  // matches only if this product belongs to this manager
+  const filter = { _id: new ObjectId(productId), storeManagerId }
+
+  const result = await productCollectin.updateOne(filter, {
+    $set: { ...updateData, updatedAt: new Date() },
+  })
+
+  if (result.matchedCount === 0) {
+    throw new Error("Product not found or you do not have permission to update it")
   }
 
-  // Find the product and verify it belongs to this manager's store
-  const product = await productCollectin.findOne({
-    _id: new ObjectId(productId),
-    storeManagerId,
-  });
+  return await productCollectin.findOne(filter)
+}
 
-  if (!product) {
-    throw new Error("Product not found or you do not have permission to update it");
-  }
-
-  const now = new Date();
-  const updatedProduct = {
-    ...updateData,
-    updatedAt: now,
-  };
-
-  await productCollectin.updateOne(
-    { _id: new ObjectId(productId) },
-    { $set: updatedProduct }
-  );
-
-  return {
-    ...product,
-    ...updatedProduct,
-    _id: product._id,
-  };
-};
-
-// delete a product (only if it belongs to the manager's store)
 const deleteProduct = async (productId: string, storeManagerId: string) => {
-  // Validate product ID
-  if (!ObjectId.isValid(productId)) {
-    throw new Error("Invalid product ID");
+  const result = await productCollectin.deleteOne({ _id: new ObjectId(productId), storeManagerId })
+
+  if (result.deletedCount === 0) {
+    throw new Error("Product not found or you do not have permission to delete it")
   }
 
-  // Find the product and verify it belongs to this manager's store
-  const product = await productCollectin.findOne({
-    _id: new ObjectId(productId),
-    storeManagerId,
-  });
-
-  if (!product) {
-    throw new Error("Product not found or you do not have permission to delete it");
-  }
-
-  await productCollectin.deleteOne({
-    _id: new ObjectId(productId),
-  });
-
-  return {
-    success: true,
-    message: "Product deleted successfully",
-  };
-};
+  return { message: "Product deleted successfully" }
+}
 
 export default {
   loadAllProducts,

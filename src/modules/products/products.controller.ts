@@ -204,150 +204,55 @@ const getMyProducts = async (req: Request, res: Response) => {
   }
 };
 
-// update an existing product (only if it belongs to the manager's store)
+// common error response for both APIs
+const sendError = (res: Response, error: unknown) => {
+  const message = error instanceof Error ? error.message : "Something went wrong"
+  const status = message.startsWith("Product not found") ? 400 : 500
+  res.status(status).send({ success: false, message })
+}
+
 const updateProduct = async (req: Request, res: Response) => {
   try {
-    const { id } = req.params;
-    const productId = Array.isArray(id) ? id[0] : id;
-
-    // Validate product ID
-    if (!productId || !ObjectId.isValid(productId)) {
-      res.status(400).send({
-        success: false,
-        message: "Invalid product ID",
-      });
-      return;
+    const id = req.params.id as string
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).send({ success: false, message: "Invalid product ID" })
     }
 
-    // Get manager ID from authenticated session (NEVER trust frontend)
-    const storeManagerId = res.locals.user.id;
+    // take only the allowed fields
+    const { storeName, productName, description, productImage, category, price, unit, discountedPrice, stockQuantity } = req.body
 
-    const {
-      storeName,
-      productName,
-      description,
-      productImage,
-      category,
-      price,
-      unit,
-      discountedPrice,
-      stockQuantity,
-    } = req.body;
-
-    // Validate submitted data
-    if (price !== undefined && price !== null) {
-      const parsedPrice = Number(price);
-      if (isNaN(parsedPrice) || parsedPrice <= 0) {
-        res.status(400).send({
-          success: false,
-          message: "Price must be a valid number greater than 0",
-        });
-        return;
-      }
+    if (price !== undefined && !(Number(price) > 0)) {
+      return res.status(400).send({ success: false, message: "Price must be a valid number greater than 0" })
     }
 
-    if (stockQuantity !== undefined && stockQuantity !== null) {
-      const parsedStock = Number(stockQuantity);
-      if (isNaN(parsedStock) || parsedStock < 0) {
-        res.status(400).send({
-          success: false,
-          message: "Stock quantity must be a valid number and cannot be negative",
-        });
-        return;
-      }
+    if (stockQuantity !== undefined && !(Number(stockQuantity) >= 0)) {
+      return res.status(400).send({ success: false, message: "Stock quantity must be a valid number and cannot be negative" })
     }
 
-    const updateData: {
-      storeName?: string;
-      productName?: string;
-      description?: string;
-      productImage?: string;
-      category?: string;
-      price?: number;
-      unit?: ProductUnit;
-      discountedPrice?: number | null;
-      stockQuantity?: number;
-    } = {};
+    // JSON stringify + parse removes the undefined fields
+    const updateData = JSON.parse(JSON.stringify({
+      storeName, productName, description, productImage, category, unit, discountedPrice,
+      price: price === undefined ? undefined : Number(price),
+      stockQuantity: stockQuantity === undefined ? undefined : Number(stockQuantity),
+    }))
 
-    if (storeName !== undefined) updateData.storeName = storeName;
-    if (productName !== undefined) updateData.productName = productName;
-    if (description !== undefined) updateData.description = description;
-    if (productImage !== undefined) updateData.productImage = productImage;
-    if (category !== undefined) updateData.category = category;
-    if (price !== undefined) updateData.price = Number(price);
-    if (unit !== undefined) updateData.unit = unit;
-    if (discountedPrice !== undefined) updateData.discountedPrice = discountedPrice;
-    if (stockQuantity !== undefined) updateData.stockQuantity = Number(stockQuantity);
-
-    const result = await productsService.updateProduct(
-      productId,
-      storeManagerId,
-      updateData
-    );
-
-    res.send({
-      success: true,
-      message: "Product updated successfully",
-      data: result,
-    });
+    const data = await productsService.updateProduct(id, res.locals.user.id, updateData)
+    res.send({ success: true, message: "Product updated successfully", data })
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Something went wrong";
-
-    const statusCode =
-      message === "Product not found or you do not have permission to update it" ||
-      message === "Invalid product ID"
-        ? 400
-        : 500;
-
-    res.status(statusCode).send({
-      success: false,
-      message,
-    });
+    sendError(res, error)
   }
-};
+}
 
-// delete a product (only if it belongs to the manager's store)
 const deleteProduct = async (req: Request, res: Response) => {
   try {
-    const { id } = req.params;
-    const productId = Array.isArray(id) ? id[0] : id;
+    const id = req.params.id as string
 
-    // Validate product ID
-    if (!productId || !ObjectId.isValid(productId)) {
-      res.status(400).send({
-        success: false,
-        message: "Invalid product ID",
-      });
-      return;
-    }
-
-    // Get manager ID from authenticated session (NEVER trust frontend)
-    const storeManagerId = res.locals.user.id;
-
-    const result = await productsService.deleteProduct(
-      productId,
-      storeManagerId
-    );
-
-    res.send({
-      success: true,
-      message: result.message || "Product deleted successfully",
-    });
+    const result = await productsService.deleteProduct(id, res.locals.user.id)
+    res.send({ success: true, message: result.message })
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Something went wrong";
-
-    const statusCode =
-      message === "Product not found or you do not have permission to delete it" ||
-      message === "Invalid product ID"
-        ? 400
-        : 500;
-
-    res.status(statusCode).send({
-      success: false,
-      message,
-    });
+    sendError(res, error)
   }
-};
+}
 
 const getFeaturedProducts = async (req: Request, res: Response) => {
   const products = await productsService.loadFeaturedProducts();
