@@ -23,7 +23,14 @@ export interface IOrder {
   totalPrice: number
 
   paymentStatus: "paid" | "unpaid"
-  orderStatus: "pending" | "processing" | "delivered" | "cancelled"
+  orderStatus:
+    | "pending"
+    | "confirmed"
+    | "processing"
+    | "ready_for_delivery"
+    | "out_for_delivery"
+    | "delivered"
+    | "cancelled"
 
   createdAt: Date
 }

@@ -18,6 +18,4 @@ export default router;
 
 
 
-// DB_USER=greegit rebase -i HEAD~2
-
 
