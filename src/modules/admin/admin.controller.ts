@@ -1,10 +1,25 @@
 
 import type { Request, Response } from "express";
-import { getAllManagers } from "./admin.service.ts";
-import { updateManagerStatus } from "./admin.service.ts";
 
+import {
+  getAllManagers,
+  updateManagerStatus,
+  getTotalCustomers,
+  getTotalManagers,
+  getTotalStores,
+  getTotalProducts,
+  getTotalOrders,
+  getPendingOrders,
+  getDeliveredOrders,
+  getTotalRevenue,
+  getAllTransactions,
+} from "./admin.service.ts";
 
-export const getAllManagersController = async (req: Request, res: Response) => {
+// Get All Managers
+export const getAllManagersController = async (
+  req: Request,
+  res: Response
+) => {
   try {
     const managers = await getAllManagers();
 
@@ -14,6 +29,8 @@ export const getAllManagersController = async (req: Request, res: Response) => {
       data: managers,
     });
   } catch (error) {
+    console.error("Get managers error:", error);
+
     res.status(500).send({
       success: false,
       message: "Failed to fetch managers",
@@ -21,9 +38,73 @@ export const getAllManagersController = async (req: Request, res: Response) => {
   }
 };
 
+// Admin Dashboard Statistics
+export const getStatsController = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const totalCustomers = await getTotalCustomers();
+    const totalManagers = await getTotalManagers();
+    const totalStores = await getTotalStores();
+    const totalProducts = await getTotalProducts();
+    const totalOrders = await getTotalOrders();
+    const totalPendingOrders = await getPendingOrders();
+    const totalDeliveredOrders = await getDeliveredOrders();
+    const totalRevenue = await getTotalRevenue();
 
+    res.status(200).send({
+      success: true,
+      message: "Statistics fetched successfully",
+      data: {
+        totalCustomers,
+        totalManagers,
+        totalStores,
+        totalProducts,
+        totalOrders,
+        totalPendingOrders,
+        totalDeliveredOrders,
+        totalRevenue,
+      },
+    });
+  } catch (error) {
+    console.error("Admin stats error:", error);
 
-export const updateManagerStatusController = async (req: Request, res: Response) => {
+    res.status(500).send({
+      success: false,
+      message: "Failed to fetch statistics",
+    });
+  }
+};
+
+// Get All Transactions
+export const getAllTransactionsController = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const transactions = await getAllTransactions();
+
+    res.status(200).send({
+      success: true,
+      message: "Transactions fetched successfully",
+      data: transactions,
+    });
+  } catch (error) {
+    console.error("Get transactions error:", error);
+
+    res.status(500).send({
+      success: false,
+      message: "Failed to fetch transactions",
+    });
+  }
+};
+
+// Update Manager Status
+export const updateManagerStatusController = async (
+  req: Request,
+  res: Response
+) => {
   try {
     const id = req.params.id as string;
     const { status } = req.body;
@@ -51,6 +132,8 @@ export const updateManagerStatusController = async (req: Request, res: Response)
       message: "Manager status updated successfully",
     });
   } catch (error) {
+    console.error("Update manager status error:", error);
+
     res.status(500).send({
       success: false,
       message: "Failed to update manager status",
