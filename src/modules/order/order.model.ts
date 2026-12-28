@@ -17,6 +17,7 @@ export interface IOrder {
     storeName: string
     price: number
     quantity: number
+    status?: IOrder["orderStatus"]
   }[]
 
   totalQuantity: number

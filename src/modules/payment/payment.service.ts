@@ -19,14 +19,16 @@ const createCheckoutSession = async (orderId: string, userId: string) => {
 
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
-    line_items: order.products.map((product) => ({
-      price_data: {
-        currency: "bdt",
-        product_data: { name: product.productName },
-        unit_amount: Math.round(product.price * 100),
-      },
-      quantity: product.quantity,
-    })),
+   line_items: order.products
+  .filter((product) => product.status !== "cancelled")
+  .map((product) => ({
+    price_data: {
+      currency: "bdt",
+      product_data: { name: product.productName },
+      unit_amount: Math.round(product.price * 100),
+    },
+    quantity: product.quantity,
+  })),
     success_url: `${process.env.FRONTEND_URL}/payment/success?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${process.env.FRONTEND_URL}/payment?cancelled=true`,
   })

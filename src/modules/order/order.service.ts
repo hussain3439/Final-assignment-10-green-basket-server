@@ -38,6 +38,7 @@ const createOrder = async (
       storeName: product.storeName,
       price,
       quantity: item.quantity,
+      status: "pending" as const,
     })
 
     totalQuantity += item.quantity
@@ -92,6 +93,9 @@ const cancelOrder = async (orderId: string, userId: string) => {
   if (order.paymentStatus !== "unpaid")
     throw new Error("Only unpaid orders can be cancelled")
 
+  if (order.products.some((p) => p.status && p.status !== "pending"))
+  throw new Error("A store has already started processing this order")
+
   await orderCollection.updateOne(
     { _id: new ObjectId(orderId) },
     { $set: { orderStatus: "cancelled" } }
@@ -121,138 +125,107 @@ const cancelOrder = async (orderId: string, userId: string) => {
   }
 }
 
-// Store Manager-এর নিজের দোকানের order গুলো নেওয়া (শুধু তার দোকানের প্রোডাক্টಗಳು থাকবে)
-const getStoreOrders = async (storeManagerId: string) => {
-  // ১. ম্যানেজারের দোকানের প্রোডাক্ট গুলোর storeName কালেক্ট করা
-  const products = await productCollectin
-    .find({ storeManagerId })
-    .toArray()
+// Status কোনটার পর কোনটা
+const flow = ["pending", "confirmed", "processing", "ready_for_delivery", "out_for_delivery", "delivered"]
 
-  const storeNames = [...new Set(products.map((p) => p.storeName))]
-
-  if (storeNames.length === 0) {
-    return { orders: [], total: 0 }
-  }
-
-  // ২. যে অর্ডারগুলোর ভেতরে ম্যানেজারের দোকানের প্রোডাক্ট আছে, সেগুলো নেওয়া (নতুন প্রথমে)
-  const orders = await orderCollection
-    .find({
-      "products.storeName": { $in: storeNames },
-    })
-    .sort({ createdAt: -1 })
-    .toArray()
-
-  // ৩. প্রতিটি অর্ডার থেকে শুধু ম্যানেজারের দোকানের প্রোডাক্ট রাখা ও totaal হিসাব করা
-  const filteredOrders = orders.map((order) => {
-    const storeProducts = order.products.filter((p: any) =>
-      storeNames.includes(p.storeName)
-    )
-
-    let storeTotalQuantity = 0
-    let storeTotalPrice = 0
-
-    for (const p of storeProducts) {
-      storeTotalQuantity += p.quantity
-      storeTotalPrice += p.price * p.quantity
-    }
-
-    return {
-      ...order,
-      products: storeProducts,
-      totalQuantity: storeTotalQuantity,
-      totalPrice: storeTotalPrice,
-    }
-  })
-
-  return {
-    orders: filteredOrders,
-    total: filteredOrders.length,
-  }
+// Manager-এর তৈরি করা product-এর ID
+const getMyProductIds = async (storeManagerId: string) => {
+  const products = await productCollectin.find({ storeManagerId }).toArray()
+  return products.map((p) => p._id!.toString())
 }
 
-// Store Manager-order status update করা
-// Store Manager-এর order status update করা
+// Total quantity ও price হিসাব
+const getTotals = (items: IOrder["products"]) => {
+  let totalQuantity = 0
+  let totalPrice = 0
+
+  for (const item of items) {
+    totalQuantity += item.quantity
+    totalPrice += item.price * item.quantity
+  }
+
+  return { totalQuantity, totalPrice }
+}
+
+// Manager শুধু নিজের product দেখবে
+const getStoreOrders = async (storeManagerId: string) => {
+  const myIds = await getMyProductIds(storeManagerId)
+  const allOrders = await orderCollection.find().sort({ createdAt: -1 }).toArray()
+
+  const orders = []
+
+  for (const order of allOrders) {
+    const myItems = order.products.filter((p) => myIds.includes(p.productId.toString()))
+    if (myItems.length === 0) continue // আমার product নেই, তাই বাদ
+
+    let orderStatus = myItems[0]!.status || order.orderStatus
+    if (order.orderStatus === "cancelled") orderStatus = "cancelled"
+
+    orders.push({ ...order, products: myItems, ...getTotals(myItems), orderStatus })
+  }
+
+  return { orders, total: orders.length }
+}
+
+// Manager শুধু নিজের product-এর status বদলাবে
 const updateOrderStatus = async (
   orderId: string,
   storeManagerId: string,
   newStatus: string
 ) => {
-  if (!ObjectId.isValid(orderId)) throw new Error("Invalid order ID")
-
-  // ১. Order খোঁজা
-  const order = await orderCollection.findOne({ _id: new ObjectId(orderId) })
-  if (!order) throw new Error("Order not found")
-
-  // ২. Order-এর সব product ম্যানেজারের দোকানের কিনা যাচাই করা
-  const products = await productCollectin.find({ storeManagerId }).toArray()
-  const storeNames = [...new Set(products.map((p) => p.storeName))]
-
-  // Debug log (সমস্যা ঠিক হলে মুছে দিও)
-  console.log("managerId:", storeManagerId)
-  console.log("manager stores:", storeNames)
-  console.log("order stores:", order.products.map((p: any) => p.storeName))
-  console.log("status:", order.orderStatus, "->", newStatus)
-
-  const allBelongToStore = order.products.every((p: any) =>
-    storeNames.includes(p.storeName)
-  )
-  if (!allBelongToStore) {
-    throw new Error("You can only update orders from your own store")
-  }
-
-  // ৩. Status change যাচাই করা
-  const current = order.orderStatus
-
-  if (newStatus === "cancelled") {
-    if (current !== "pending" && current !== "confirmed") {
-      throw new Error("Only pending or confirmed orders can be cancelled")
-    }
-    if (order.paymentStatus !== "unpaid") {
-      throw new Error("Only unpaid orders can be cancelled")
-    }
-  } else {
-    const allowed: Record<string, string> = {
-      pending: "confirmed",
-      confirmed: "processing",
-      processing: "ready_for_delivery",
-      ready_for_delivery: "out_for_delivery",
-      out_for_delivery: "delivered",
-    }
-
-    if (allowed[current] !== newStatus) {
-      throw new Error(`Cannot change status from ${current} to ${newStatus}`)
-    }
-  }
-
-  // ৪. Cancel করলে Stripe session expire করা
-  if (newStatus === "cancelled") {
-    const payment = await paymentCollection.findOne({
-      orderId: new ObjectId(orderId),
-      paymentStatus: "pending",
-    })
-
-    if (payment?.stripeSessionId) {
-      try {
-        await stripe.checkout.sessions.expire(payment.stripeSessionId)
-      } catch {
-        // আগেই expire হয়ে থাকলে বাদ
-      }
-      await paymentCollection.updateOne(
-        { _id: payment._id },
-        { $set: { paymentStatus: "failed" } }
-      )
-    }
-  }
-
-  // ৫. Order update করা
   const status = newStatus as IOrder["orderStatus"]
 
-  await orderCollection.updateOne(
-    { _id: order._id },
-    { $set: { orderStatus: status } }
-  )
+  // ১. Order ও নিজের product খোঁজা
+  const order = await orderCollection.findOne({ _id: new ObjectId(orderId) })
+  if (!order) throw new Error("Order not found")
+  if (order.orderStatus === "cancelled") throw new Error("Order is already cancelled")
 
-  return { ...order, orderStatus: status }
+  const myIds = await getMyProductIds(storeManagerId)
+  const myItems = order.products.filter((p) => myIds.includes(p.productId.toString()))
+  if (myItems.length === 0) throw new Error("This order has no product from your store")
+
+  const current = myItems[0]!.status || order.orderStatus
+  if (current === "cancelled") throw new Error("Your products are already cancelled")
+
+  // ২. এই পরিবর্তন করা যাবে কিনা
+  if (status === "cancelled") {
+    if (order.paymentStatus === "paid") throw new Error("Paid orders cannot be cancelled")
+    if (current !== "pending" && current !== "confirmed")
+      throw new Error("Only pending or confirmed products can be cancelled")
+
+    // পুরনো payment link বন্ধ করা, কারণ total বদলাবে
+    const payments = await paymentCollection
+      .find({ orderId: order._id!, paymentStatus: "pending" })
+      .toArray()
+
+    for (const payment of payments) {
+      const session = await stripe.checkout.sessions.retrieve(payment.stripeSessionId)
+      if (session.payment_status === "paid") throw new Error("Customer has already paid")
+      if (session.status === "open") await stripe.checkout.sessions.expire(session.id)
+      await paymentCollection.updateOne({ _id: payment._id }, { $set: { paymentStatus: "failed" } })
+    }
+  } else if (flow.indexOf(status) !== flow.indexOf(current) + 1) {
+    throw new Error(`Cannot change status from ${current} to ${status}`)
+  }
+
+  // ৩. নিজের product-এর status বদলানো
+  for (const item of myItems) item.status = status
+
+  // ৪. পুরো order-এর status = সবচেয়ে পিছিয়ে থাকা product-এর status
+  const active = order.products.filter((p) => p.status !== "cancelled")
+  const steps = active.map((p) => flow.indexOf(p.status || order.orderStatus))
+  const orderStatus =
+    active.length === 0 ? "cancelled" : (flow[Math.min(...steps)] as IOrder["orderStatus"])
+
+  // ৫. Save করা (cancel হলে total-ও কমবে)
+  const changes = {
+    products: order.products,
+    orderStatus,
+    ...(status === "cancelled" ? getTotals(active) : {}),
+  }
+  await orderCollection.updateOne({ _id: order._id! }, { $set: changes })
+
+  return { ...order, ...changes }
 }
 
 export default { createOrder, getMyOrders, cancelOrder, getStoreOrders, updateOrderStatus }

@@ -37,6 +37,14 @@ export const verifyToken = async (req: Request, res: Response, next: NextFunctio
     res.status(401).send({ message: "Unauthorized" })
     return
   }
+  // admin account active or deactive korar jonno!
+  if (user.status === "inactive") {
+  res.status(401).send({
+    message: "Your account is inactive",
+    code: "ACCOUNT_INACTIVE",
+  });
+  return;
+}
 // এখন: _id-কে text বানিয়ে id নামে যোগ করলাম
     res.locals.user = { ...user, id: user._id.toString() }
   next()

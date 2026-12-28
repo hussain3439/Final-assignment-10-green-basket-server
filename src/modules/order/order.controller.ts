@@ -85,43 +85,16 @@ const getStoreOrders = async (req: Request, res: Response) => {
   }
 }
 
-// Store Manager order status update করতে পারবে
 const updateOrderStatus = async (req: Request, res: Response) => {
   try {
-    const { orderId } = req.params
-    const orderIdStr = Array.isArray(orderId) ? orderId[0] : orderId
-    const { status } = req.body
-
-    if (!status) {
-      res.status(400).send({ success: false, message: "Status is required" })
-      return
-    }
-
     const order = await orderService.updateOrderStatus(
-      orderIdStr,
+      req.params.orderId as string,
       res.locals.user.id,
-      status
+      req.body.status
     )
-
-    res.send({
-      success: true,
-      message: "Order status updated successfully",
-      data: order,
-    })
+    res.send({ success: true, message: "Order status updated successfully", data: order })
   } catch (error) {
-    const message = (error as Error).message
-
-    const statusCode =
-      message === "Order not found" ||
-      message === "Invalid order ID" ||
-      message === "You can only update orders from your own store" ||
-      message.includes("Cannot change status") ||
-      message.includes("Only pending or confirmed orders can be cancelled") ||
-      message.includes("Only unpaid orders can be cancelled")
-        ? 400
-        : 500
-
-    res.status(statusCode).send({ success: false, message })
+    res.status(400).send({ success: false, message: (error as Error).message })
   }
 }
 
